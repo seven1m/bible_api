@@ -5,6 +5,7 @@ require 'json'
 require 'logger'
 require 'rack/attack'
 require 'redis'
+require 'set'
 require 'sinatra/reloader'
 require_relative './lib/abuse_middleware'
 
@@ -36,15 +37,13 @@ CORS_HEADERS = {
 set :protection, except: [:json_csrf]
 
 def get_verse_id(ref, translation_id, last = false)
-  record =
-    DB[
-      'select id from verses ' \
-        "where book_id = :book and chapter = :chapter #{ref[:verse] ? 'and verse = :verse' : ''} " \
-        'and translation_id = :translation_id ' \
-        " #{last ? 'order by id desc' : ''} limit 1",
-      ref.update(translation_id: translation_id)
-    ].first
-  record ? record[:id] : nil
+  verses = DB[:verses].where(book_id: ref[:book], chapter: ref[:chapter], translation_id: translation_id)
+  if (number = ref[:verse])
+    record = verses.where { verse <= number }.order(Sequel.desc(:verse)).first
+    record[:id] if record && (record[:verse] == number || record[:verse_end].to_i >= number)
+  else
+    verses.order(last ? Sequel.desc(:id) : :id).get(:id)
+  end
 end
 
 def get_verses(ranges, translation_id)
@@ -53,9 +52,10 @@ def get_verses(ranges, translation_id)
     start_id = get_verse_id(ref_from, translation_id)
     stop_id = get_verse_id(ref_to, translation_id, :last)
     return nil unless start_id && stop_id
-    all += DB['select * from verses where id between ? and ?', start_id, stop_id].to_a
+    all += DB[:verses].where(id: start_id..stop_id).order(:id).to_a
   end
-  all
+  seen_ranges = Set.new
+  all.reject { |verse| verse[:verse_end] && !seen_ranges.add?(verse[:id]) }
 end
 
 def get_translation(identifier = params[:translation])
@@ -66,6 +66,22 @@ end
 
 def translation_as_json(translation)
   translation.slice(:identifier, :name, :language, :language_code, :license)
+end
+
+def data_verse(verse, book_key: :book)
+  data = {
+    :book_id => verse[:book_id],
+    book_key => verse[:book],
+    :chapter => verse[:chapter],
+    :verse => verse[:verse],
+    :text => verse[:text],
+  }
+  data[:verse_end] = verse[:verse_end] if verse[:verse_end]
+  data
+end
+
+def verse_label(verse)
+  [verse[:verse], verse[:verse_end]].compact.join('-')
 end
 
 def protestant_books
@@ -127,7 +143,7 @@ get '/' do
     headers CORS_HEADERS
     translation = get_translation
     verse = random_verse(translation:)
-    ref = "#{verse[:book]} #{verse[:chapter]}:#{verse[:verse]}"
+    ref = "#{verse[:book]} #{verse[:chapter]}:#{verse_label(verse)}"
     jsonp(render_response(verses: [verse], ref: ref, translation:))
   else
     @translations = DB['select id, identifier, language, name from translations order by language, name']
@@ -175,7 +191,7 @@ get '/data/:translation/random' do
   headers CORS_HEADERS
 
   translation = get_translation
-  verse = random_verse(translation:).slice(:book_id, :book, :chapter, :verse, :text)
+  verse = data_verse(random_verse(translation:))
 
   { translation: translation_as_json(translation), random_verse: verse }.to_json
 end
@@ -202,7 +218,7 @@ get '/data/:translation/random/:book_id' do
     halt 404, jsonp(error: 'book not found') unless book
   end
 
-  verse = random_verse(translation:, books:).slice(:book_id, :book, :chapter, :verse, :text)
+  verse = data_verse(random_verse(translation:, books:))
 
   { translation: translation_as_json(translation), random_verse: verse }.to_json
 end
@@ -236,11 +252,11 @@ get '/data/:translation/:book_id/:chapter' do
   translation = get_translation
   verses =
     DB[
-      'select book_id, book, chapter, verse, text from verses where book_id = :book_id and chapter = :chapter and translation_id = :translation_id order by chapter, verse',
+      'select * from verses where book_id = :book_id and chapter = :chapter and translation_id = :translation_id order by verse',
       book_id: params[:book_id],
       chapter: params[:chapter],
       translation_id: translation[:id]
-    ].to_a
+    ].map { |verse| data_verse(verse) }
 
   halt 404, jsonp(error: 'book/chapter not found') unless verses.any?
 
@@ -314,13 +330,11 @@ def single_chapter_book_matching
 end
 
 def render_response(verses:, ref:, translation:)
-  verses.map! do |v|
-    { book_id: v[:book_id], book_name: v[:book], chapter: v[:chapter], verse: v[:verse], text: v[:text] }
-  end
+  verses.map! { |verse| data_verse(verse, book_key: :book_name) }
   vn = params[:verse_numbers]
   verse_text =
     if vn == 'true'
-      verses.map { |v| '(' + v[:verse].to_s + ') ' + v[:text] }.join(' ')
+      verses.map { |v| "(#{verse_label(v)}) #{v[:text]}" }.join(' ')
     else
       verses.map { |v| v[:text] }.join(' ')
     end

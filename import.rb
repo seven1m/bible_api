@@ -61,8 +61,13 @@ DB.create_table? :verses, charset: 'utf8mb4' do
   String :book
   Fixnum :chapter
   Fixnum :verse
+  Fixnum :verse_end
   String :text, text: true
   Fixnum :translation_id
+end
+
+unless DB.schema(:verses).any? { |column, _| column == :verse_end }
+  DB.alter_table(:verses) { add_column :verse_end, Integer }
 end
 
 importer = BibleImporter.new(DB)

@@ -67,6 +67,7 @@ class BibleImporter
         raise "Unknown book #{book_id.inspect} in #{path}" if book.to_s.empty?
         chapter = data.delete(:chapter_num)
         number = data.delete(:num)
+        number_end = data.delete(:num_end)
         unless chapter.to_i.positive? && number.to_i.positive?
           raise "Invalid reference in #{path}: #{book_id} #{chapter}:#{number}"
         end
@@ -83,7 +84,7 @@ class BibleImporter
         chapter_key = [book_id, chapter]
         data[:text] = fragments[reference] if fragments.key?(reference)
         data[:text] = data[:text].gsub(/\A[[:space:]]+|[[:space:]]+\z/, '')
-        chapter_rows << data.merge(book_id: book_id, book: book, chapter: chapter, verse: number)
+        chapter_rows << data.merge(book_id: book_id, book: book, chapter: chapter, verse: number, verse_end: number_end)
         count += 1
       end
       chapter_rows.sort_by { |row| row[:verse] }.each { |row| yield row }

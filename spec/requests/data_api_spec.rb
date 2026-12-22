@@ -793,6 +793,20 @@ RSpec.describe 'Data API Endpoints', type: :request do
   end
 
   describe 'GET /data/:translation/:book_id/:chapter' do
+    it 'returns the combined John 4:6–8 passage once with both verse numbers' do
+      get '/data/tftp/JHN/4'
+      expect(last_response).to be_ok
+      verses = json_response.fetch('verses').select { |verse| (6..8).cover?(verse['verse']) }
+      expect(verses).to contain_exactly(include('verse' => 6, 'verse_end' => 8))
+    end
+
+    it 'keeps published verse labels out of the Colossians 1:20 text' do
+      get '/data/tftp/COL/1'
+      expect(last_response).to be_ok
+      text = json_response.fetch('verses').find { |verse| verse['verse'] == 20 }.fetch('text')
+      expect(text).not_to match(/\b(?:13a|14[ab]|15[acd]|19[ab])\b/)
+    end
+
     it 'returns verses for valid book and chapter' do
       get '/data/web/JHN/3'
       expect(last_response).to be_ok

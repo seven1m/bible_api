@@ -2,7 +2,7 @@ GEM
   remote: https://rubygems.org/
   specs:
     base64 (0.3.0)
-    bible_parser (1.1.4)
+    bible_parser (1.1.5)
       nokogiri (>= 1.6.0)
     bible_ref (2.1.0)
       parslet (~> 1.6)
@@ -85,7 +85,7 @@ PLATFORMS
   x86_64-linux
 
 DEPENDENCIES
-  bible_parser (~> 1.1.4)
+  bible_parser (~> 1.1.5)
   bible_ref (~> 2.1.0)
   dotenv
   mysql2

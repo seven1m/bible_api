@@ -97,6 +97,28 @@ RSpec.describe 'Bible API', type: :request do
       end
     end
 
+    context 'with a combined verse in the translation' do
+      it 'looks up the passage by its full range or any verse inside it' do
+        %w[6 7 8 6-8].each do |requested|
+          get "/JHN+4:#{requested}?translation=tftp&verse_numbers=true"
+          expect(last_response).to be_ok
+          expect(json_response.fetch('verses')).to contain_exactly(include('verse' => 6, 'verse_end' => 8))
+          expect(json_response.fetch('text')).to start_with('(6-8)')
+        end
+      end
+
+      it 'returns a combined passage once when multiple requested verses overlap it' do
+        get '/JHN+4:6,7,8,9?translation=tftp'
+        expect(last_response).to be_ok
+        expect(json_response.fetch('verses').map { |verse| verse['verse'] }).to eq([6, 9])
+      end
+
+      it 'returns 404 for an omitted verse' do
+        get '/MRK+9:44?translation=tftp'
+        expect(last_response.status).to eq(404)
+      end
+    end
+
     context 'with chapter' do
       it 'returns entire chapter when only chapter specified' do
         get '/John+3'
