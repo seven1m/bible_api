@@ -36,6 +36,10 @@ CORS_HEADERS = {
 
 set :protection, except: [:json_csrf]
 
+configure :development do
+  set :host_authorization, permitted_hosts: []
+end
+
 def get_verse_id(ref, translation_id, last = false)
   verses = DB[:verses].where(book_id: ref[:book], chapter: ref[:chapter], translation_id: translation_id)
   if (number = ref[:verse])
