@@ -2,5 +2,7 @@ log
 tmp
 config/newrelic.yml
 .bundle
+/.direnv/
+/.gem/
 .env
 /bible_ref
